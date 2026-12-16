@@ -48,18 +48,20 @@ autoinstall:
     - mkdir -p /target/opt/catukos
     - cp /cdrom/catukos-files/docker-compose.yml /target/opt/catukos/docker-compose.yml
 
-    # 4. Buat Systemd Service agar OwnCloud auto-deploy saat first boot
+    # 4. Buat Systemd Service agar OwnCloud auto-deploy dengan IP VM Proxmox
     - |
-      cat <<EOF > /target/etc/systemd/system/catukos-owncloud.service
+      cat <<'EOF' > /target/etc/systemd/system/catukos-owncloud.service
       [Unit]
       Description=CatukOS Auto-Deploy OwnCloud
       After=docker.service network-online.target
+      Wants=network-online.target
       Requires=docker.service
 
       [Service]
       Type=oneshot
       RemainAfterExit=yes
       WorkingDirectory=/opt/catukos
+      ExecStartPre=/bin/bash -c 'echo "VM_IP=$(hostname -I | awk "{print \$1}")" > /opt/catukos/.env'
       ExecStart=/usr/bin/docker compose up -d
 
       [Install]

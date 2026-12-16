@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   owncloud:
     image: owncloud/server:latest
@@ -11,11 +9,12 @@ services:
       - mariadb
       - redis
     environment:
-      - OWNCLOUD_DOMAIN=localhost:8080
+      - OWNCLOUD_DOMAIN=${VM_IP:-localhost}:8080
+      - OWNCLOUD_TRUSTED_DOMAINS=${VM_IP:-localhost}
       - OWNCLOUD_DB_TYPE=mysql
       - OWNCLOUD_DB_NAME=owncloud
       - OWNCLOUD_DB_USERNAME=owncloud
-      - OWNCLOUD_DB_PASSWORD=owncloud_secret_pass
+      - OWNCLOUD_DB_PASSWORD=owncloud123
       - OWNCLOUD_DB_HOST=mariadb
       - OWNCLOUD_ADMIN_USERNAME=admin
       - OWNCLOUD_ADMIN_PASSWORD=admin_catukos
