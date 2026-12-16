@@ -22,11 +22,22 @@ autoinstall:
   storage:
     layout:
       name: lvm
+  apt:
+    primary:
+      - arches: [amd64]
+        uri: http://archive.ubuntu.com/ubuntu
+    security:
+      - arches: [amd64]
+        uri: http://security.ubuntu.com/ubuntu
+    disable_components: []
+    geoip: false
   packages:
     - ca-certificates
     - curl
     - gnupg
     - lsb-release
+  early-commands:
+    - sed -i '/cdrom/d' /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true
   late-commands:
     # 1. Rebranding identitas OS menjadi CatukOS
     - |
