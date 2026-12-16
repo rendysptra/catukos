@@ -32,8 +32,7 @@ xorriso -indev "$ORIG_ISO" \
   -outdev "$OUTPUT_ISO" \
   -volid "CATUKOS_26_04" \
   -boot_image any replay \
-  -rm_r /pool \
-  -rm_r /dists \
+  -rm_r /pool /dists -- \
   -map "$WORK_DIR/nocloud" /nocloud \
   -map "$WORK_DIR/catukos-files" /catukos-files \
   -map "$WORK_DIR/boot/grub/grub.cfg" /boot/grub/grub.cfg
