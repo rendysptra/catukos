@@ -1,0 +1,43 @@
+name: Build CatukOS ISO
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch: # Bisa juga di-trigger manual dari tab Actions
+
+permissions:
+  contents: write # Wajib agar bisa upload ke GitHub Releases
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Install Dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xorriso wget p7zip-full
+
+      - name: Build CatukOS ISO
+        run: |
+          chmod +x scripts/build.sh
+          ./scripts/build.sh
+
+      - name: Generate Checksum
+        run: sha256sum catukos-26.04-amd64.iso > catukos-26.04-amd64.iso.sha256
+
+      - name: Upload to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            catukos-26.04-amd64.iso
+            catukos-26.04-amd64.iso.sha256
+          body: |
+            ### CatukOS 26.04 LTS Release
+            - **Base:** Ubuntu Server 26.04 LTS
+            - **Pre-installed:** Docker Engine & Docker Compose
+            - **Auto-Deploy:** OwnCloud (Port `8080`)
+            - **Default Login OS:** `catukos` / `catukos`
