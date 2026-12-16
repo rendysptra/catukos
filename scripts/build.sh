@@ -18,7 +18,6 @@ echo "[3/4] Injecting CatukOS autoinstall & OwnCloud stack..."
 mkdir -p "$WORK_DIR/nocloud"
 mkdir -p "$WORK_DIR/catukos-files"
 
-# Pastikan file meta-data selalu tersedia meskipun terhapus di repo
 touch config/meta-data
 cp config/user-data "$WORK_DIR/nocloud/user-data"
 cp config/meta-data "$WORK_DIR/nocloud/meta-data"
@@ -28,13 +27,16 @@ cp docker/docker-compose.yml "$WORK_DIR/catukos-files/docker-compose.yml"
 sed -i 's|---|autoinstall ds=nocloud\\\;s=/cdrom/nocloud/ ---|g' "$WORK_DIR/boot/grub/grub.cfg"
 sed -i 's/Try or Install Ubuntu Server/Install CatukOS 26.04 (Auto OwnCloud)/g' "$WORK_DIR/boot/grub/grub.cfg"
 
-echo "[4/4] Repacking into $OUTPUT_ISO..."
+echo "[4/4] Repacking slim ISO (< 2 GiB) into $OUTPUT_ISO..."
 xorriso -indev "$ORIG_ISO" \
   -outdev "$OUTPUT_ISO" \
   -volid "CATUKOS_26_04" \
   -boot_image any replay \
+  -rm_r /pool \
+  -rm_r /dists \
   -map "$WORK_DIR/nocloud" /nocloud \
   -map "$WORK_DIR/catukos-files" /catukos-files \
   -map "$WORK_DIR/boot/grub/grub.cfg" /boot/grub/grub.cfg
 
-echo "Build selesai: $OUTPUT_ISO"
+echo "Ukuran akhir ISO:"
+ls -lh "$OUTPUT_ISO"
