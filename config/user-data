@@ -1,6 +1,9 @@
 #cloud-config
 autoinstall:
   version: 1
+  interactive-sections:
+    - storage
+    - identity
   network:
     version: 2
     ethernets:
@@ -11,17 +14,9 @@ autoinstall:
   locale: en_US.UTF-8
   keyboard:
     layout: us
-  identity:
-    hostname: catukos-server
-    username: catukos
-    # Password hash untuk "catukos" (generate via: mkpasswd -m sha-512)
-    password: "$6$XH0.6KvOysQ9NbKc$0ZENq3n1TpsPmD6bWnzJAS1cK0ZpglaCOxX83u8G.umCj/3yonlnY3stlb/XQPA4ZT51n3t/.ilunAUNcnhnU/"
   ssh:
     install-server: true
     allow-pw: true
-  storage:
-    layout:
-      name: lvm
   apt:
     primary:
       - arches: [amd64]
@@ -37,6 +32,7 @@ autoinstall:
     - gnupg
     - lsb-release
     - qemu-guest-agent
+    - whiptail
   early-commands:
     # 1. Aktifkan SSH & set password root sementara untuk debugging live installer
     - echo "root:catukos" | chpasswd
@@ -69,32 +65,102 @@ autoinstall:
 
     # 2. Install Docker Engine & Docker Compose Plugin di sistem target
     - curtin in-target --target=/target -- bash -c "curl -fsSL https://get.docker.com | sh"
-    - curtin in-target --target=/target -- usermod -aG docker catukos
+    - |
+      PRIMARY_USER=$(curtin in-target --target=/target -- awk -F: '$3 == 1000 {print $1}' /etc/passwd)
+      if [ -n "$PRIMARY_USER" ]; then
+        curtin in-target --target=/target -- usermod -aG docker "$PRIMARY_USER"
+      fi
 
     # 3. Copy file docker-compose OwnCloud dari ISO ke /opt/catukos/
     - mkdir -p /target/opt/catukos
     - cp /cdrom/catukos-files/docker-compose.yml /target/opt/catukos/docker-compose.yml
 
-    # 4. Buat Systemd Service agar OwnCloud auto-deploy dengan IP VM Proxmox
+    # 4. Buat TUI Setup Wizard (/usr/local/bin/catukos-setup)
     - |
-      cat <<'EOF' > /target/etc/systemd/system/catukos-owncloud.service
-      [Unit]
-      Description=CatukOS Auto-Deploy OwnCloud
-      After=docker.service network-online.target
-      Wants=network-online.target
-      Requires=docker.service
+      cat <<'EOF' > /target/usr/local/bin/catukos-setup
+      #!/bin/bash
+      set -e
 
-      [Service]
-      Type=oneshot
-      RemainAfterExit=yes
-      WorkingDirectory=/opt/catukos
-      ExecStartPre=/bin/bash -c 'echo "VM_IP=$(hostname -I | awk "{print \$1}")" > /opt/catukos/.env'
-      ExecStart=/usr/bin/docker compose up -d
+      SETUP_DIR="/opt/catukos"
+      ENV_FILE="$SETUP_DIR/.env"
+      MARKER_FILE="$SETUP_DIR/.setup_done"
 
-      [Install]
-      WantedBy=multi-user.target
+      if [ -f "$MARKER_FILE" ]; then
+          exit 0
+      fi
+
+      DEFAULT_IP=$(hostname -I | awk '{print $1}')
+
+      whiptail --title "CatukOS 26.04 LTS - Setup Wizard" \
+        --msgbox "Selamat datang di CatukOS!\n\nWizard ini akan membantu mengonfigurasi OwnCloud pada server Anda." 10 60
+
+      # Input Domain / IP
+      OWNCLOUD_DOMAIN=$(whiptail --title "Konfigurasi OwnCloud" \
+        --inputbox "Masukkan Domain atau IP Address VM untuk OwnCloud:" 10 60 "$DEFAULT_IP" \
+        3>&1 1>&2 2>&3) || exit 0
+
+      # Input Port Web
+      OWNCLOUD_PORT=$(whiptail --title "Konfigurasi OwnCloud" \
+        --inputbox "Masukkan Port HTTP untuk OwnCloud:" 10 60 "8080" \
+        3>&1 1>&2 2>&3) || exit 0
+
+      # Input Admin Username
+      OWNCLOUD_ADMIN_USER=$(whiptail --title "Konfigurasi OwnCloud" \
+        --inputbox "Masukkan Username Admin OwnCloud:" 10 60 "admin" \
+        3>&1 1>&2 2>&3) || exit 0
+
+      # Input Admin Password
+      OWNCLOUD_ADMIN_PASS=$(whiptail --title "Konfigurasi OwnCloud" \
+        --passwordbox "Masukkan Password Admin OwnCloud:" 10 60 \
+        3>&1 1>&2 2>&3) || exit 0
+
+      if [ -z "$OWNCLOUD_ADMIN_PASS" ]; then
+          whiptail --title "Error" --msgbox "Password admin tidak boleh kosong!" 8 50
+          exit 1
+      fi
+
+      # Konfirmasi sebelum deploy
+      if ! whiptail --title "Konfirmasi Konfigurasi" --yesno \
+        "Domain / IP  : $OWNCLOUD_DOMAIN\nPort         : $OWNCLOUD_PORT\nAdmin User   : $OWNCLOUD_ADMIN_USER\n\nLanjutkan deploy OwnCloud sekarang?" 12 60; then
+          exit 0
+      fi
+
+      # Generate password database acak agar lebih aman
+      DB_PASS=$(openssl rand -base64 16 | tr -dc 'a-zA-Z0-9' | head -c 16)
+      DB_ROOT_PASS=$(openssl rand -base64 20 | tr -dc 'a-zA-Z0-9' | head -c 20)
+
+      # Simpan ke /opt/catukos/.env
+      sudo bash -c "cat <<ENVEOF > $ENV_FILE
+      OWNCLOUD_DOMAIN=$OWNCLOUD_DOMAIN
+      OWNCLOUD_PORT=$OWNCLOUD_PORT
+      OWNCLOUD_ADMIN_USER=$OWNCLOUD_ADMIN_USER
+      OWNCLOUD_ADMIN_PASS=$OWNCLOUD_ADMIN_PASS
+      OWNCLOUD_DB_PASSWORD=$DB_PASS
+      MYSQL_ROOT_PASSWORD=$DB_ROOT_PASS
+      ENVEOF"
+      sudo chmod 600 "$ENV_FILE"
+
+      # Jalankan Docker Compose
+      echo ""
+      echo "[CatukOS] Menjalankan container OwnCloud..."
+      cd "$SETUP_DIR"
+      sudo /usr/bin/docker compose up -d
+
+      # Buat marker supaya wizard tidak muncul lagi saat login berikutnya
+      sudo touch "$MARKER_FILE"
+
+      whiptail --title "Selesai!" \
+        --msgbox "OwnCloud berhasil dijalankan!\n\nAkses di browser:\nhttp://${OWNCLOUD_DOMAIN}:${OWNCLOUD_PORT}\n\nAdmin User: ${OWNCLOUD_ADMIN_USER}" 12 60
       EOF
-    - curtin in-target --target=/target -- systemctl enable catukos-owncloud.service
+      chmod +x /target/usr/local/bin/catukos-setup
 
-    # 5. Aktifkan QEMU Guest Agent untuk integrasi Proxmox
+    # 5. Auto-run TUI wizard saat login pertama (interactive shell)
+    - |
+      cat <<'EOF' > /target/etc/profile.d/catukos-wizard.sh
+      if [ ! -f /opt/catukos/.setup_done ] && [ -t 0 ]; then
+          /usr/local/bin/catukos-setup
+      fi
+      EOF
+
+    # 6. Aktifkan QEMU Guest Agent untuk integrasi Proxmox
     - curtin in-target --target=/target -- systemctl enable qemu-guest-agent
