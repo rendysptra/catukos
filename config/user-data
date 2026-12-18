@@ -1,7 +1,6 @@
 #cloud-config
 autoinstall:
   version: 1
-  updates: none
   network:
     version: 2
     ethernets:
