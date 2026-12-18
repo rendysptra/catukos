@@ -37,6 +37,7 @@ autoinstall:
     - curl
     - gnupg
     - lsb-release
+    - qemu-guest-agent
   early-commands:
     # 1. Aktifkan SSH & set password root sementara untuk debugging live installer
     - echo "root:catukos" | chpasswd
@@ -95,3 +96,6 @@ autoinstall:
       WantedBy=multi-user.target
       EOF
     - curtin in-target --target=/target -- systemctl enable catukos-owncloud.service
+
+    # 5. Aktifkan QEMU Guest Agent untuk integrasi Proxmox
+    - curtin in-target --target=/target -- systemctl enable qemu-guest-agent
