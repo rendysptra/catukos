@@ -25,7 +25,7 @@ autoinstall:
   apt:
     primary:
       - arches: [amd64]
-        uri: https://mirror.gi.co.id/ubuntu/
+        uri: https://mirrors.idcloudhost.com/ubuntu/
     security:
       - arches: [amd64]
         uri: http://security.ubuntu.com/ubuntu
