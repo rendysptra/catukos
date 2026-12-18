@@ -37,7 +37,22 @@ autoinstall:
     - gnupg
     - lsb-release
   early-commands:
-    - sed -i '/cdrom/d' /etc/apt/sources.list /etc/apt/sources.list.d/* 2>/dev/null || true
+    # 1. Aktifkan SSH & set password root sementara untuk debugging live installer
+    - echo "root:catukos" | chpasswd
+    - sed -i 's/^#*PermitRootLogin.*/PermitRootLogin yes/' /etc/ssh/sshd_config
+    - sed -i 's/^#*PasswordAuthentication.*/PasswordAuthentication yes/' /etc/ssh/sshd_config
+    - systemctl restart ssh || systemctl restart sshd || true
+
+    # 2. Print status SSH & IP ke layar console/VNC (tty1)
+    - |
+      sleep 2
+      IP=$(hostname -I | awk '{print $1}')
+      STATUS=$(systemctl is-active ssh || systemctl is-active sshd || echo "unknown")
+      printf "\n=====================================\n" > /dev/tty1
+      printf "  [CatukOS Debug] SSH Status : %s\n" "$STATUS" > /dev/tty1
+      printf "  [CatukOS Debug] VM IP      : %s\n" "$IP" > /dev/tty1
+      printf "  [CatukOS Debug] Login      : ssh root@%s (pass: catukos)\n" "$IP" > /dev/tty1
+      printf "=====================================\n\n" > /dev/tty1
   late-commands:
     # 1. Rebranding identitas OS menjadi CatukOS
     - |
